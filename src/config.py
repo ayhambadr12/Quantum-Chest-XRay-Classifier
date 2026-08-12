@@ -1,12 +1,14 @@
 """
 Configuration settings for the Hybrid Quantum-Classical Chest X-Ray Pneumonia Classifier.
+Uses relative paths so the project works on any machine.
 """
 
 import os
 from pathlib import Path
 
-# Paths
-BASE_DIR = Path(r"e:\Quantum project QCNN")
+# Paths — relative to project root
+# This works whether you run from project root or from notebooks/
+BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data" / "chest_xray"
 FEATURES_DIR = BASE_DIR / "features"
 RESULTS_DIR = BASE_DIR / "results"
@@ -24,7 +26,7 @@ SUBSAMPLE_SIZE = 500
 # Classes
 CLASSES = ['NORMAL', 'PNEUMONIA']
 
-# ImageNet normalization constants
+# ImageNet normalization constants (kept for reference)
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
