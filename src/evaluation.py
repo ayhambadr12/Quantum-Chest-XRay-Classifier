@@ -3,8 +3,10 @@ Evaluation module containing functions to compute metrics, format tables, and sa
 """
 
 import os
+import numpy as np
 import pandas as pd
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
+from sklearn.metrics import (accuracy_score, precision_score, recall_score,
+                             f1_score, roc_auc_score, hinge_loss, log_loss)
 from src.config import RESULTS_DIR
 
 def compute_metrics(y_true, y_pred, y_prob=None) -> dict:
@@ -14,7 +16,7 @@ def compute_metrics(y_true, y_pred, y_prob=None) -> dict:
     Args:
         y_true: True labels
         y_pred: Predicted labels
-        y_prob: Predicted probabilities for ROC-AUC (optional)
+        y_prob: Predicted probabilities or decision function scores (optional)
         
     Returns:
         dict: Dictionary of metrics.
@@ -28,9 +30,25 @@ def compute_metrics(y_true, y_pred, y_prob=None) -> dict:
     
     if y_prob is not None:
         metrics['auc_roc'] = roc_auc_score(y_true, y_prob)
+        # Hinge loss -- natural SVM loss function
+        # sklearn hinge_loss requires labels in {-1, +1}, not {0, 1}
+        y_true_hinge = np.where(np.array(y_true) == 0, -1, 1)
+        metrics['hinge_loss'] = hinge_loss(y_true_hinge, y_prob)
+        # Log loss -- requires probabilities in [0, 1]
+        try:
+            prob_min, prob_max = np.min(y_prob), np.max(y_prob)
+            if prob_min < 0 or prob_max > 1:
+                # Decision function scores -> sigmoid to get probabilities
+                y_prob_scaled = 1 / (1 + np.exp(-y_prob))
+            else:
+                y_prob_scaled = y_prob
+            metrics['log_loss'] = log_loss(y_true, y_prob_scaled)
+        except Exception:
+            metrics['log_loss'] = float('nan')
     else:
-        # Fallback if probability is not available
         metrics['auc_roc'] = float('nan')
+        metrics['hinge_loss'] = float('nan')
+        metrics['log_loss'] = float('nan')
         
     return metrics
 
@@ -41,9 +59,9 @@ def format_results_table(results_dict: dict):
     Args:
         results_dict: Dictionary mapping model names to metrics dictionaries (with mean and std).
     """
-    print("-" * 110)
-    print(f"{'Model':<25} | {'Accuracy':<15} | {'Precision':<15} | {'Recall':<15} | {'F1-Score':<15} | {'AUC-ROC':<15}")
-    print("-" * 110)
+    print("-" * 140)
+    print(f"{'Model':<25} | {'Accuracy':<15} | {'Precision':<15} | {'Recall':<15} | {'F1-Score':<15} | {'AUC-ROC':<15} | {'Hinge Loss':<15} | {'Log Loss':<15}")
+    print("-" * 140)
     
     for model, metrics in results_dict.items():
         acc = f"{metrics.get('accuracy_mean', 0):.3f}+/-{metrics.get('accuracy_std', 0):.3f}"
@@ -51,9 +69,11 @@ def format_results_table(results_dict: dict):
         rec = f"{metrics.get('recall_mean', 0):.3f}+/-{metrics.get('recall_std', 0):.3f}"
         f1 = f"{metrics.get('f1_mean', 0):.3f}+/-{metrics.get('f1_std', 0):.3f}"
         auc = f"{metrics.get('auc_roc_mean', 0):.3f}+/-{metrics.get('auc_roc_std', 0):.3f}"
+        hl = f"{metrics.get('hinge_loss_mean', 0):.3f}+/-{metrics.get('hinge_loss_std', 0):.3f}"
+        ll = f"{metrics.get('log_loss_mean', 0):.3f}+/-{metrics.get('log_loss_std', 0):.3f}"
         
-        print(f"{model:<25} | {acc:<15} | {prec:<15} | {rec:<15} | {f1:<15} | {auc:<15}")
-    print("-" * 110)
+        print(f"{model:<25} | {acc:<15} | {prec:<15} | {rec:<15} | {f1:<15} | {auc:<15} | {hl:<15} | {ll:<15}")
+    print("-" * 140)
 
 def save_results(results_dict: dict, filename: str):
     """
@@ -98,11 +118,11 @@ def print_comparison_table(all_results: pd.DataFrame):
         print("No results to display.")
         return
         
-    print("=" * 110)
+    print("=" * 140)
     print("FINAL COMPARISON TABLE")
-    print("=" * 110)
-    print(f"{'Model':<25} | {'Accuracy':<15} | {'Precision':<15} | {'Recall':<15} | {'F1-Score':<15} | {'AUC-ROC':<15}")
-    print("-" * 110)
+    print("=" * 140)
+    print(f"{'Model':<25} | {'Accuracy':<15} | {'Precision':<15} | {'Recall':<15} | {'F1-Score':<15} | {'AUC-ROC':<15} | {'Hinge Loss':<15} | {'Log Loss':<15}")
+    print("-" * 140)
     
     for _, row in all_results.iterrows():
         model = row['Model']
@@ -111,9 +131,11 @@ def print_comparison_table(all_results: pd.DataFrame):
         rec = f"{row.get('recall_mean', 0):.3f}+/-{row.get('recall_std', 0):.3f}"
         f1 = f"{row.get('f1_mean', 0):.3f}+/-{row.get('f1_std', 0):.3f}"
         auc = f"{row.get('auc_roc_mean', 0):.3f}+/-{row.get('auc_roc_std', 0):.3f}"
+        hl = f"{row.get('hinge_loss_mean', 0):.3f}+/-{row.get('hinge_loss_std', 0):.3f}"
+        ll = f"{row.get('log_loss_mean', 0):.3f}+/-{row.get('log_loss_std', 0):.3f}"
         
-        print(f"{model:<25} | {acc:<15} | {prec:<15} | {rec:<15} | {f1:<15} | {auc:<15}")
-    print("=" * 110)
+        print(f"{model:<25} | {acc:<15} | {prec:<15} | {rec:<15} | {f1:<15} | {auc:<15} | {hl:<15} | {ll:<15}")
+    print("=" * 140)
 
 if __name__ == "__main__":
     df = load_all_results()
