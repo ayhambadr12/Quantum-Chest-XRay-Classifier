@@ -120,7 +120,6 @@ def plot_roc_curves(y_true_dict: dict, y_prob_dict: dict, save_path: str):
             roc_auc = auc(fpr, tpr)
             
             color = COLOR_CLASSICAL if 'Classical' in model else COLOR_QUANTUM
-            # Vary line styles or alpha if there are many lines, but for now standard plot
             ax.plot(fpr, tpr, lw=2, label=f'{model} (AUC = {roc_auc:.3f})')
             
     ax.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
