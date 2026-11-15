@@ -1,0 +1,24 @@
+{
+  "accuracy": 0.71,
+  "sensitivity": 0.4528301886792453,
+  "specificity": 1.0,
+  "precision": 1.0,
+  "f1": 0.6233766233766234,
+  "auc": 0.9875551987153753,
+  "brier": 0.1814008399423733,
+  "ece": 0.34832772321579564,
+  "confusion_matrix": [
+    [
+      47,
+      0
+    ],
+    [
+      29,
+      24
+    ]
+  ],
+  "shots": 1024,
+  "samples_pool_b": 100,
+  "samples_pool_c": 100,
+  "noise_model": "Depolarizing (1% 1-qubit, 2% 2-qubit)"
+}
