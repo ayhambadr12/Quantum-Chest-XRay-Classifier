@@ -29,11 +29,15 @@ class QuantumFeatureBottleneck(nn.Module):
     def __init__(self, in_features: int = 1024, bottleneck_dim: int = 8):
         super().__init__()
         self.projection = nn.Sequential(
-            nn.Linear(in_features, 128),
-            nn.BatchNorm1d(128),
-            nn.ReLU(),
+            nn.Linear(in_features, 256),
+            nn.BatchNorm1d(256),
+            nn.LeakyReLU(0.1),
             nn.Dropout(0.3),
-            nn.Linear(128, bottleneck_dim),
+            nn.Linear(256, 64),
+            nn.BatchNorm1d(64),
+            nn.LeakyReLU(0.1),
+            nn.Dropout(0.2),
+            nn.Linear(64, bottleneck_dim),
             nn.Sigmoid(),  # outputs strictly in [0, 1]
         )
         self.classifier = nn.Linear(bottleneck_dim, 2)
@@ -48,13 +52,14 @@ def fit_bottleneck(
     X_train: np.ndarray,
     y_train: np.ndarray,
     bottleneck_dim: int = 8,
-    epochs: int = 15,
+    epochs: int = 40,
     batch_size: int = 32,
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     device: torch.device = None,
     seed: int = RANDOM_STATE,
     verbose: bool = False,
+    class_weights: torch.Tensor = None,
 ) -> QuantumFeatureBottleneck:
     """
     Trains a FRESH QuantumFeatureBottleneck on TRAINING DATA ONLY.
@@ -81,8 +86,12 @@ def fit_bottleneck(
     model = QuantumFeatureBottleneck(
         in_features=X_train.shape[1], bottleneck_dim=bottleneck_dim
     ).to(device)
-    criterion = nn.CrossEntropyLoss()
+    if class_weights is not None:
+        criterion = nn.CrossEntropyLoss(weight=class_weights.to(device))
+    else:
+        criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
 
     model.train()
     for epoch in range(epochs):
@@ -100,7 +109,9 @@ def fit_bottleneck(
             correct += (preds == targets).sum().item()
             total += targets.size(0)
 
-        if verbose and ((epoch + 1) % 5 == 0 or epoch == epochs - 1):
+        scheduler.step()
+
+        if verbose and ((epoch + 1) % 10 == 0 or epoch == epochs - 1):
             print(f"    [bottleneck] epoch {epoch+1}/{epochs} "
                   f"loss={running_loss/total:.4f} acc={correct/total*100:.2f}%")
 

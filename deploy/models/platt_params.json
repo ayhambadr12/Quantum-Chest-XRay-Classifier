@@ -1,0 +1,6 @@
+{
+  "slope_A": 2.8699585402338386,
+  "intercept_B": -0.05396047657419446,
+  "method": "Platt scaling (5-fold out-of-fold CV on Pool B)",
+  "seed": 42
+}

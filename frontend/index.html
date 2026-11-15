@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hybrid Quantum-Classical Chest X-Ray Classifier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: #111827;
+      --card-border: #1f2937;
+      --card-hover: #1e293b;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --accent: #818cf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --code-bg: #030712;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      border-bottom: 1px solid var(--card-border);
+      padding: 2.5rem 1.5rem;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      margin-bottom: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      font-size: 1rem;
+      color: var(--text-muted);
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 2rem auto;
+      padding: 0 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+    }
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    h2::before {
+      content: '';
+      display: inline-block;
+      width: 4px;
+      height: 1.1rem;
+      background: var(--primary);
+      border-radius: 2px;
+    }
+    /* Backend Config Bar */
+    .backend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      background: #030712;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      margin-bottom: 1rem;
+    }
+    .backend-bar label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .backend-bar input {
+      flex: 1;
+      min-width: 250px;
+      background: #111827;
+      border: 1px solid #374151;
+      color: #fff;
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+    }
+    .backend-bar input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    .status-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--warning);
+    }
+    .status-dot.online { background: var(--success); }
+    .status-dot.offline { background: var(--danger); }
+    .status-text {
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    /* Playground */
+    .upload-box {
+      border: 2px dashed #334155;
+      border-radius: 10px;
+      padding: 2rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .upload-box:hover, .upload-box.dragover {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.05);
+    }
+    .preview-img {
+      max-height: 200px;
+      max-width: 100%;
+      border-radius: 8px;
+      margin-top: 1rem;
+      display: none;
+      border: 1px solid var(--card-border);
+    }
+    .btn {
+      background: var(--primary);
+      color: #0b0f19;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+    .btn:hover { background: var(--primary-dark); color: #fff; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sm {
+      padding: 0.35rem 0.75rem;
+      font-size: 0.85rem;
+      margin-top: 0;
+      background: #1f2937;
+      color: #fff;
+    }
+    .btn-sm:hover { background: #374151; }
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-top: 1.5rem;
+    }
+    @media (max-width: 768px) {
+      .results-grid { grid-template-columns: 1fr; }
+    }
+    .model-card {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1.25rem;
+    }
+    .model-card h3 {
+      font-size: 1rem;
+      color: var(--primary);
+      margin-bottom: 0.5rem;
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 0.35rem 0.75rem;
+      font-weight: 700;
+      border-radius: 6px;
+      font-size: 1rem;
+      margin: 0.75rem 0;
+    }
+    .status-normal { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .status-pneumonia { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .table-container { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--card-border);
+    }
+    th {
+      background: #0f172a;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.05em;
+    }
+    tr:hover td { background: var(--card-hover); }
+    .highlight-pill {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .footer {
+      border-top: 1px solid var(--card-border);
+      padding: 2rem 1.5rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      margin-top: 2rem;
+    }
+    .spinner {
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-top: 3px solid var(--primary);
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <span class="badge">Vercel UI + Local Quantum Backend</span>
+    <h1>Hybrid Quantum-Classical Chest X-Ray Classifier</h1>
+    <p class="subtitle">
+      Pneumonia detection comparing Classical RBF SVM vs Qiskit 2.x ZZFeatureMap QSVC.
+    </p>
+  </header>
+
+  <main class="container">
+
+    <!-- Backend Connection Bar -->
+    <div class="backend-bar">
+      <span id="backendDot" class="status-dot"></span>
+      <span id="backendStatus" class="status-text" style="color: var(--warning);">Connecting...</span>
+      <label for="backendUrlInput">Backend URL:</label>
+      <input type="text" id="backendUrlInput" value="http://localhost:7860" placeholder="e.g. http://localhost:7860 or https://xyz.trycloudflare.com">
+      <button class="btn btn-sm" onclick="testConnection()">Save & Connect</button>
+    </div>
+
+    <!-- Playground -->
+    <section class="card">
+      <h2>Live Model Diagnosis</h2>
+      <p style="color: var(--text-muted); margin-bottom: 1rem; font-size: 0.9rem;">
+        Upload a Chest X-Ray image (JPEG/PNG) to run both Classical and Quantum classification pipelines.
+      </p>
+
+      <div class="upload-box" id="dropArea" onclick="document.getElementById('fileInput').click()">
+        <input type="file" id="fileInput" accept="image/png, image/jpeg" style="display: none;" onchange="handleFileSelect(this.files)">
+        <p id="fileName" style="font-weight: 500;">Click to select or drag & drop an X-Ray here</p>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Supports JPEG, PNG up to 16MB</p>
+        <img id="previewImage" class="preview-img" alt="X-ray preview">
+      </div>
+
+      <div style="text-align: center;">
+        <button id="classifyBtn" class="btn" onclick="submitPrediction()" disabled>
+          <span>Run Hybrid Diagnosis</span>
+        </button>
+      </div>
+
+      <div id="resultsArea" style="display: none; margin-top: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+          <h3 style="font-size: 1.05rem; color: #fff;">Classification Results</h3>
+          <span id="timeBadge" style="font-size: 0.85rem; color: var(--text-muted);"></span>
+        </div>
+        <div class="results-grid">
+          <!-- Classical Result -->
+          <div class="model-card">
+            <h3>Classical Path (RBF SVM)</h3>
+            <p style="font-size: 0.8rem; color: var(--text-muted);">CheXNet 1024-D &rarr; Bottleneck 8-D &rarr; RBF SVM</p>
+            <div id="classicalBadge" class="status-badge">--</div>
+            <p>Confidence: <strong id="classicalConf">--</strong></p>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;" id="classicalProbs">--</p>
+          </div>
+          <!-- Quantum Result -->
+          <div class="model-card">
+            <h3>Quantum Path (ZZFeatureMap QSVC)</h3>
+            <p style="font-size: 0.8rem; color: var(--text-muted);">CheXNet 1024-D &rarr; Bottleneck 8-D &rarr; Qiskit ZZKernel</p>
+            <div id="quantumBadge" class="status-badge">--</div>
+            <p>Confidence: <strong id="quantumConf">--</strong></p>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;" id="quantumMethod">Method: ZZFeatureMap + QSVC</p>
+          </div>
+        </div>
+        <div id="agreementBox" style="margin-top: 1rem; padding: 0.75rem; border-radius: 8px; text-align: center; font-weight: 600;"></div>
+      </div>
+    </section>
+
+    <!-- Benchmark Results Table -->
+    <section class="card">
+      <h2>Model Benchmark Results</h2>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Accuracy</th>
+              <th>AUC-ROC</th>
+              <th>F1-Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Classical SVM (Full)</strong></td>
+              <td><span class="highlight-pill">94.6% &plusmn; 0.7%</span></td>
+              <td>95.7% &plusmn; 0.8%</td>
+              <td>96.3% &plusmn; 0.5%</td>
+            </tr>
+            <tr>
+              <td><strong>Classical SVM (Subsample)</strong></td>
+              <td>91.9% &plusmn; 2.2%</td>
+              <td>93.2% &plusmn; 2.2%</td>
+              <td>91.9% &plusmn; 2.2%</td>
+            </tr>
+            <tr>
+              <td><strong>Quantum ZZFeatureMap (Ideal) 🏆</strong></td>
+              <td><span class="highlight-pill">91.7% &plusmn; 2.6%</span></td>
+              <td>95.1% &plusmn; 1.8%</td>
+              <td>91.7% &plusmn; 2.7%</td>
+            </tr>
+            <tr>
+              <td><strong>Quantum PauliFeatureMap (ZX)</strong></td>
+              <td>91.0% &plusmn; 2.4%</td>
+              <td>94.7% &plusmn; 2.2%</td>
+              <td>90.9% &plusmn; 2.4%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    CheXNet + Supervised Bottleneck + QSVC | Qiskit 2.x
+  </footer>
+
+  <script>
+    let selectedFile = null;
+
+    function getBackendUrl() {
+      const stored = localStorage.getItem('backend_url');
+      if (stored) return stored.replace(/\/+$/, '');
+      const input = document.getElementById('backendUrlInput').value;
+      return (input || 'http://localhost:7860').replace(/\/+$/, '');
+    }
+
+    async function testConnection() {
+      const url = document.getElementById('backendUrlInput').value.trim().replace(/\/+$/, '');
+      localStorage.setItem('backend_url', url);
+      const dot = document.getElementById('backendDot');
+      const text = document.getElementById('backendStatus');
+
+      dot.className = 'status-dot';
+      text.style.color = 'var(--warning)';
+      text.innerText = 'Testing...';
+
+      try {
+        const res = await fetch(`${url}/health`, { method: 'GET' });
+        if (res.ok) {
+          dot.className = 'status-dot online';
+          text.style.color = 'var(--success)';
+          text.innerText = 'Connected';
+        } else {
+          throw new Error('Non-200 response');
+        }
+      } catch (e) {
+        dot.className = 'status-dot offline';
+        text.style.color = 'var(--danger)';
+        text.innerText = 'Disconnected (Start backend)';
+      }
+    }
+
+    function handleFileSelect(files) {
+      if (!files || files.length === 0) return;
+      selectedFile = files[0];
+      document.getElementById('fileName').innerText = selectedFile.name;
+      document.getElementById('classifyBtn').disabled = false;
+
+      // Thumbnail
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const preview = document.getElementById('previewImage');
+        preview.src = e.target.result;
+        preview.style.display = 'inline-block';
+      };
+      reader.readAsDataURL(selectedFile);
+    }
+
+    const dropArea = document.getElementById('dropArea');
+    ['dragenter', 'dragover'].forEach(n => dropArea.addEventListener(n, (e) => { e.preventDefault(); dropArea.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(n => dropArea.addEventListener(n, (e) => { e.preventDefault(); dropArea.classList.remove('dragover'); }));
+    dropArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      handleFileSelect(e.dataTransfer.files);
+    });
+
+    async function submitPrediction() {
+      if (!selectedFile) return;
+
+      const btn = document.getElementById('classifyBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> <span>Running Diagnosis...</span>';
+      document.getElementById('resultsArea').style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+
+      const backendUrl = getBackendUrl();
+
+      try {
+        const response = await fetch(`${backendUrl}/predict`, {
+          method: 'POST',
+          body: formData
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          alert('Diagnosis failed: ' + (data.error || 'Server error'));
+          return;
+        }
+
+        document.getElementById('resultsArea').style.display = 'block';
+        document.getElementById('timeBadge').innerText = 'Time: ' + data.processing_time_ms + ' ms';
+
+        // Classical
+        const cBadge = document.getElementById('classicalBadge');
+        cBadge.innerText = data.classical.prediction;
+        cBadge.className = 'status-badge ' + (data.classical.prediction === 'PNEUMONIA' ? 'status-pneumonia' : 'status-normal');
+        document.getElementById('classicalConf').innerText = (data.classical.confidence * 100).toFixed(1) + '%';
+        document.getElementById('classicalProbs').innerText = 'Normal: ' + (data.classical.probabilities.NORMAL * 100).toFixed(1) + '% | Pneumonia: ' + (data.classical.probabilities.PNEUMONIA * 100).toFixed(1) + '%';
+
+        // Quantum
+        const qBadge = document.getElementById('quantumBadge');
+        qBadge.innerText = data.quantum.prediction;
+        qBadge.className = 'status-badge ' + (data.quantum.prediction === 'PNEUMONIA' ? 'status-pneumonia' : 'status-normal');
+        document.getElementById('quantumConf').innerText = (data.quantum.confidence * 100).toFixed(1) + '%';
+
+        // Agreement
+        const agreeBox = document.getElementById('agreementBox');
+        if (data.agreement) {
+          agreeBox.style.background = 'rgba(16, 185, 129, 0.15)';
+          agreeBox.style.color = '#34d399';
+          agreeBox.innerText = '✓ Models Agree: ' + data.classical.prediction;
+        } else {
+          agreeBox.style.background = 'rgba(245, 158, 11, 0.15)';
+          agreeBox.style.color = '#fbbf24';
+          agreeBox.innerText = '⚠ Divergence: Classical=' + data.classical.prediction + ', Quantum=' + data.quantum.prediction;
+        }
+
+      } catch (err) {
+        alert('Could not reach backend at ' + backendUrl + '. Please make sure the local server is running!');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Run Hybrid Diagnosis</span>';
+      }
+    }
+
+    // Auto-init
+    const saved = localStorage.getItem('backend_url');
+    if (saved) document.getElementById('backendUrlInput').value = saved;
+    testConnection();
+  </script>
+</body>
+</html>

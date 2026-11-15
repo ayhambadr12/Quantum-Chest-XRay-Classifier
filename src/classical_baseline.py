@@ -54,7 +54,7 @@ def evaluate_dataset(
     sgkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
     metrics_list = []
 
-    for fold, (train_idx, test_idx) in enumerate(sgkf.split(X_raw, y, groups), 1):
+    for fold, (train_idx, test_idx) in enumerate(sgkf.split(X_raw, y, groups=groups), 1):
         X_train_raw, X_test_raw = X_raw[train_idx], X_raw[test_idx]
         y_train, y_test = y[train_idx], y[test_idx]
 
@@ -66,11 +66,16 @@ def evaluate_dataset(
         X_train = transform_bottleneck(bottleneck, X_train_raw)
         X_test = transform_bottleneck(bottleneck, X_test_raw)
 
-        svm = SVC(
+        from sklearn.model_selection import GridSearchCV
+        base_svm = SVC(
             kernel='rbf', probability=True, random_state=RANDOM_STATE,
             class_weight='balanced',
         )
+        param_grid = {'C': [0.1, 1.0, 10.0, 100.0], 'gamma': ['scale', 'auto', 0.1, 1.0]}
+        svm = GridSearchCV(base_svm, param_grid, cv=3, scoring='accuracy', n_jobs=-1)
         svm.fit(X_train, y_train)
+        
+        logger.info(f"    Best params for fold {fold}: {svm.best_params_}")
 
         y_pred = svm.predict(X_test)
         y_prob = svm.predict_proba(X_test)[:, 1]

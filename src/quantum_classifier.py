@@ -2,12 +2,13 @@
 Quantum classifier module using QSVC for the Hybrid Quantum-Classical Chest
 X-Ray Pneumonia Classifier.
 
-Runs a LEAKAGE-FREE nested evaluation on a balanced patient-grouped
-subsample: for each outer fold, ONE bottleneck is fit on that fold's
-training data and reused across all four feature maps (so differences
-between feature maps aren't confounded by re-randomized bottleneck
-training), then QSVC is trained/evaluated per feature map on the resulting
+Runs a nested evaluation on a balanced subsample: for each outer fold, ONE
+bottleneck is fit on that fold's training data and reused across all four
+feature maps, then QSVC is trained/evaluated per feature map on the resulting
 8-D representation.
+
+Includes CHECKPOINT SAVING after every feature map iteration so progress
+survives device restarts.
 
 Compatible with Qiskit 2.x and qiskit-machine-learning >= 0.8.
 """
@@ -30,8 +31,7 @@ from qiskit_machine_learning.algorithms import QSVC
 # For noisy simulation
 AER_AVAILABLE = False
 try:
-    from qiskit_aer import AerSimulator
-    from qiskit_aer.primitives import Sampler as AerSampler
+    from qiskit_aer.primitives import SamplerV2 as AerSampler
     from qiskit_machine_learning.state_fidelities import ComputeUncompute
     from src.noise_model import get_noise_model
     AER_AVAILABLE = True
@@ -82,16 +82,18 @@ def _build_kernel(fmap, noisy: bool) -> FidelityQuantumKernel:
         )
 
     noise_model = get_noise_model()
-    noisy_backend = AerSimulator(noise_model=noise_model)
-    noisy_sampler = AerSampler(backend=noisy_backend)
+    noisy_sampler = AerSampler(options={"backend_options": {"noise_model": noise_model}})
     fidelity = ComputeUncompute(sampler=noisy_sampler)
     return FidelityQuantumKernel(feature_map=fmap, fidelity=fidelity)
 
 
 def run_quantum_classifiers(noisy: bool = False) -> dict:
     """
-    Runs QSVC classifiers with 4 feature maps using nested, leakage-free,
-    patient-grouped 5-fold CV on a balanced subsample.
+    Runs QSVC classifiers with 4 feature maps using nested 5-fold CV
+    on a balanced subsample.
+
+    Includes checkpoint saving after every feature map so progress survives
+    device restarts. On resume, completed fold+map combinations are skipped.
 
     Args:
         noisy: whether to run under a depolarizing noise model.
@@ -113,8 +115,22 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
         logger.error("Please run the CV pipeline (Notebook 01) first.")
         sys.exit(1)
 
-    # Same seed/logic as classical_baseline.py -> identical 500 samples
+    # Same seed/logic as classical_baseline.py -> identical samples
     X_sub_raw, y_sub, groups_sub = make_balanced_subsample(X_raw, y, groups)
+    
+    # For noisy simulation, use a smaller subsample (200) to keep runtime 
+    # reasonable. The purpose of noisy mode is to measure accuracy DROP,
+    # not absolute accuracy, so a smaller sample is fine.
+    if noisy:
+        np.random.seed(RANDOM_STATE)
+        n_noisy = 200
+        idx_0 = np.where(y_sub == 0)[0][:n_noisy // 2]
+        idx_1 = np.where(y_sub == 1)[0][:n_noisy // 2]
+        idx_noisy = np.concatenate([idx_0, idx_1])
+        X_sub_raw = X_sub_raw[idx_noisy]
+        y_sub = y_sub[idx_noisy]
+        groups_sub = groups_sub[idx_noisy]
+    
     logger.info(f"Loaded subsample: {X_sub_raw.shape[0]} samples")
     logger.info(f"Label balance: Normal={np.sum(y_sub==0)}, Pneumonia={np.sum(y_sub==1)}")
 
@@ -122,16 +138,30 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
     feature_maps = get_feature_maps(feature_dim)
     sgkf = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=RANDOM_STATE)
 
-    metrics_by_map = {name: [] for name in feature_maps}
-    all_fold_details = {name: [] for name in feature_maps}
-    fold_times = []
+    # --- Checkpoint: load existing progress if available ---
+    suffix = 'noisy' if noisy else 'ideal'
+    checkpoint_path = os.path.join(RESULTS_DIR, f'checkpoint_{suffix}.json')
 
-    total_folds = N_FOLDS
+    if os.path.exists(checkpoint_path):
+        with open(checkpoint_path, 'r') as f:
+            checkpoint = json.load(f)
+        logger.info(f"Resumed from checkpoint: {len(checkpoint['completed'])} iterations already done")
+    else:
+        checkpoint = {
+            'completed': [],
+            'metrics_by_map': {name: [] for name in feature_maps},
+            'fold_details': {name: [] for name in feature_maps},
+            'fold_times': []
+        }
+
+    metrics_by_map = checkpoint['metrics_by_map']
+    all_fold_details = checkpoint['fold_details']
+    fold_times = checkpoint['fold_times']
+
     total_iterations = N_FOLDS * len(feature_maps)
-    completed_iterations = 0
+    completed_iterations = len(checkpoint['completed'])
 
-    for fold, (train_idx, test_idx) in enumerate(sgkf.split(X_sub_raw, y_sub, groups_sub), 1):
-        fold_start = time.time()
+    for fold, (train_idx, test_idx) in enumerate(sgkf.split(X_sub_raw, y_sub, groups=groups_sub), 1):
         logger.info(f"\n{'='*60}")
         logger.info(f"Fold {fold}/{N_FOLDS} ({mode})")
         logger.info(f"{'='*60}")
@@ -139,8 +169,13 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
         X_train_raw, X_test_raw = X_sub_raw[train_idx], X_sub_raw[test_idx]
         y_train, y_test = y_sub[train_idx], y_sub[test_idx]
 
+        # Check if ALL feature maps for this fold are already done
+        fold_keys = [f"fold{fold}_{name}" for name in feature_maps]
+        if all(k in checkpoint['completed'] for k in fold_keys):
+            logger.info(f"  Fold {fold} already completed (from checkpoint), skipping...")
+            continue
+
         # ONE bottleneck per fold, reused across all 4 feature maps
-        # so feature-map comparisons aren't confounded by re-randomization
         logger.info(f"  Training bottleneck (1024-D -> {BOTTLENECK_DIM}-D)...")
         bottleneck = fit_bottleneck(
             X_train_raw, y_train, bottleneck_dim=BOTTLENECK_DIM,
@@ -150,19 +185,39 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
         X_test = transform_bottleneck(bottleneck, X_test_raw)
 
         for name, fmap in feature_maps.items():
+            checkpoint_key = f"fold{fold}_{name}"
+
+            # Skip if already done
+            if checkpoint_key in checkpoint['completed']:
+                logger.info(f"  [{name}] Fold {fold} already done (checkpoint), skipping...")
+                continue
+
             iter_start = time.time()
             logger.info(f"  [{name}] Fold {fold}/{N_FOLDS}")
 
             # Fresh kernel per iteration
             kernel = _build_kernel(fmap, noisy)
-            qsvc = QSVC(quantum_kernel=kernel)
-            qsvc.fit(X_train, y_train)
 
-            y_pred = qsvc.predict(X_test)
+            logger.info(f"    Precomputing quantum kernel matrices...")
+            K_train = kernel.evaluate(x_vec=X_train)
+            K_test = kernel.evaluate(x_vec=X_test, y_vec=X_train)
 
-            # decision_function for AUC-ROC (predict_proba doesn't exist on QSVC)
+            from sklearn.svm import SVC
+            from sklearn.model_selection import GridSearchCV
+
+            base_svm = SVC(kernel='precomputed', class_weight='balanced', random_state=RANDOM_STATE)
+            param_grid = {'C': [0.1, 1.0, 10.0, 100.0]}
+
+            qsvc = GridSearchCV(base_svm, param_grid, cv=3, scoring='accuracy', n_jobs=-1)
+            qsvc.fit(K_train, y_train)
+
+            logger.info(f"    Best C for {name} fold {fold}: {qsvc.best_params_}")
+
+            y_pred = qsvc.predict(K_test)
+
+            # decision_function for AUC-ROC
             try:
-                y_scores = qsvc.decision_function(X_test)
+                y_scores = qsvc.decision_function(K_test)
             except (AttributeError, NotImplementedError):
                 y_scores = None
 
@@ -190,6 +245,15 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
                        f"F1: {fold_metrics['f1']:.4f} | "
                        f"Time: {iter_elapsed:.1f}s | "
                        f"ETA: {eta_minutes:.1f} min remaining")
+
+            # --- Save checkpoint after EVERY iteration ---
+            checkpoint['completed'].append(checkpoint_key)
+            checkpoint['metrics_by_map'] = metrics_by_map
+            checkpoint['fold_details'] = all_fold_details
+            checkpoint['fold_times'] = fold_times
+            with open(checkpoint_path, 'w') as f:
+                json.dump(checkpoint, f)
+            logger.info(f"    Checkpoint saved ({completed_iterations}/{total_iterations})")
 
     # Aggregate metrics across folds
     all_results = {}
@@ -227,7 +291,6 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
         df_results.append(row)
 
     df = pd.DataFrame(df_results)
-    suffix = 'noisy' if noisy else 'ideal'
     save_path = os.path.join(RESULTS_DIR, f'quantum_results_{suffix}.csv')
     df.to_csv(save_path, index=False)
     logger.info(f"Saved quantum results to {save_path}")
@@ -237,6 +300,11 @@ def run_quantum_classifiers(noisy: bool = False) -> dict:
     with open(predictions_path, 'w') as f:
         json.dump(all_fold_details, f)
     logger.info(f"Saved per-fold predictions to {predictions_path}")
+
+    # Clean up checkpoint file (run completed successfully)
+    if os.path.exists(checkpoint_path):
+        os.remove(checkpoint_path)
+        logger.info("Checkpoint file removed (run completed)")
 
     total_time = sum(fold_times)
     logger.info(f"Total runtime: {total_time/60:.1f} minutes")
