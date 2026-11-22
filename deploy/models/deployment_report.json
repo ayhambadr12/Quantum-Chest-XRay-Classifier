@@ -1,0 +1,22 @@
+{
+  "seed": 42,
+  "n_poolC": 400,
+  "quantum_zz": {
+    "accuracy": 0.9625,
+    "sensitivity": 0.95,
+    "specificity": 0.975,
+    "auc": 0.9962500000000001,
+    "brier": 0.023877990493819567,
+    "ece": 0.020364294927620815
+  },
+  "rbf_8d": {
+    "accuracy": 0.965,
+    "sensitivity": 0.98,
+    "specificity": 0.95,
+    "auc": 0.996175,
+    "brier": 0.024902047471337275,
+    "ece": 0.010987422549487752
+  },
+  "agreement_rate": 0.9725,
+  "note": "single Pool C split (400 patients); see results/final for the 5-seed benchmark"
+}

@@ -15,12 +15,10 @@ from src.config import BATCH_SIZE, CLASSES, DATA_DIR, IMAGE_SIZE
 
 # TorchXRayVision expects:
 # - Single channel grayscale (1, 224, 224)
-# - Pixel values normalized to [-1, 1]
-#
-# NOTE: verify this against the actual preprocessing torchxrayvision's
-# pretrained DenseNet expects (xrv.datasets.normalize / XRayResizer) --
-# generic torchvision Normalize(0.5, 0.5) may not match what the model
-# was trained on. Flagged separately; not fixed in this pass.
+# - Pixel values in [-1024, 1024]   (xrv.datasets.normalize(img, 255) does
+#   (2 * (img / 255) - 1) * 1024).  A plain [-1, 1] scaling makes every image
+#   look almost flat to the network and collapses the extracted features.
+XRV_MAXVAL = 1024.0
 
 
 def get_xrv_transforms() -> transforms.Compose:
@@ -30,30 +28,47 @@ def get_xrv_transforms() -> transforms.Compose:
     return transforms.Compose([
         transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
         transforms.Grayscale(num_output_channels=1),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.5], std=[0.5]),
+        transforms.ToTensor(),                                   # [0, 1]
+        transforms.Lambda(lambda t: (2.0 * t - 1.0) * XRV_MAXVAL),  # [-1024, 1024]
     ])
 
 
 def extract_patient_id(filepath: str) -> str:
     """
-    Extracts a stable per-patient identifier from Kaggle chest_xray filenames.
+    Extracts a stable per-PATIENT identifier from Kaggle chest_xray filenames.
 
-    Pneumonia filenames look like: person1946_bacteria_4874.jpeg
-      -> multiple images per patient, must be grouped.
-    Normal filenames look like:    NORMAL2-IM-1440-0001.jpeg / IM-0115-0001.jpeg
-      -> falls back to filename stem as its own group.
+    Pneumonia: person1946_bacteria_4874.jpeg      -> person1946
+    Normal:    IM-0115-0001.jpeg                  -> IM-0115
+               IM-0429-0001-0002.jpeg             -> IM-0429
+               NORMAL2-IM-1440-0001.jpeg          -> NORMAL2-IM-1440
 
-    VERIFY THIS against your actual file listing before trusting the CV
-    split. If NORMAL images repeat patients under a naming pattern this
-    regex doesn't catch, they'll incorrectly be treated as independent
-    patients and grouping won't protect against that leak.
+    (Before: Normal images used the full filename as their own "patient", so
+    several images of one patient could land in different pools/folds.)
+
+    ASSUMPTION: 'IM-XXXX' identifies the patient and the numeric suffixes are
+    image/study indices. Treating same-prefix images as one patient can only
+    be conservative (it never splits a patient).
     """
     fname = os.path.basename(filepath)
     m = re.match(r'person(\d+)_', fname)
     if m:
         return f"person{m.group(1)}"
-    return os.path.splitext(fname)[0]
+    stem = os.path.splitext(fname)[0]
+    m = re.match(r'^(NORMAL2-IM-\d+|IM-\d+)', stem)
+    if m:
+        return m.group(1)
+    raise ValueError(f"Unrecognised filename pattern, cannot derive patient id: {fname}")
+
+
+def load_all_filenames() -> List[str]:
+    """Image filenames in EXACTLY the same order as load_all_data() iterates."""
+    names = []
+    for subset in ['train', 'val', 'test']:
+        subset_path = DATA_DIR / subset
+        if subset_path.exists():
+            ds = datasets.ImageFolder(root=str(subset_path))
+            names.extend(os.path.basename(path) for path, _ in ds.samples)
+    return names
 
 
 def load_all_data() -> Tuple[DataLoader, List[int], List[str]]:
@@ -118,7 +133,7 @@ if __name__ == '__main__':
         print(f"Successfully loaded {len(labels)} images across {len(set(groups))} patients.")
         for images, labs in loader:
             print(f"Batch shape: {images.shape}")
-            print(f"Pixel range: [{images.min():.2f}, {images.max():.2f}]")
+            print(f"Pixel range: [{images.min():.1f}, {images.max():.1f}]  (expected about [-1024, 1024])")
             break
     except Exception as e:
         print(f"Error loading data: {e}")

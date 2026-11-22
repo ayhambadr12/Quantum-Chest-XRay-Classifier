@@ -1,0 +1,179 @@
+{
+  "config": {
+    "seed": 42,
+    "alpha": 0.5,
+    "reps": 2,
+    "C": 0.03,
+    "n_train": 200,
+    "n_test": 100,
+    "shots": 1024,
+    "noise": "depolarizing 1% 1q / 2% 2q, circuits transpiled to {u3,cx}"
+  },
+  "ideal": {
+    "native_threshold": {
+      "accuracy": 0.95,
+      "sensitivity": 0.9,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          5,
+          45
+        ]
+      ],
+      "brier": 0.10985516284027039,
+      "ece": 0.24331886540258513
+    },
+    "platt_recalibrated": {
+      "accuracy": 0.95,
+      "sensitivity": 0.9,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          5,
+          45
+        ]
+      ],
+      "brier": 0.030777480540049494,
+      "ece": 0.0534184517712042
+    },
+    "auc": 0.9987999999999999,
+    "platt_A": 5.743998717535295,
+    "platt_B": 0.4357711190454764,
+    "svm": {
+      "n_support": 136,
+      "frac_support_at_C_bound": 0.9705882352941176,
+      "decision_std_test": 0.8527904917568235
+    },
+    "kernel_stats": {
+      "mean_offdiag_train": 0.24419563192541813,
+      "mean_test_train": 0.24525744773036903,
+      "mean_diag_train": 0.9999999999999946
+    },
+    "shuffled_label_control": {
+      "accuracy_native": 0.73,
+      "auc": 0.7323999999999999
+    }
+  },
+  "noisy_diag1": {
+    "native_threshold": {
+      "accuracy": 0.96,
+      "sensitivity": 0.92,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          4,
+          46
+        ]
+      ],
+      "brier": 0.2387279608908226,
+      "ece": 4.586954892105144e-05
+    },
+    "platt_recalibrated": {
+      "accuracy": 0.96,
+      "sensitivity": 0.92,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          4,
+          46
+        ]
+      ],
+      "brier": 0.02484674228758013,
+      "ece": 0.023581604299734577
+    },
+    "auc": 0.9992,
+    "platt_A": 114.48120142763243,
+    "platt_B": -0.15298792576030798,
+    "svm": {
+      "n_support": 200,
+      "frac_support_at_C_bound": 1.0,
+      "decision_std_test": 0.05014218443597454
+    },
+    "kernel_vs_ideal": {
+      "pearson_r_offdiag": 0.9424027385137846,
+      "slope": 0.02775703498761449,
+      "intercept": 0.003148390282607485,
+      "pearson_r_test_train": 0.9427595472294654
+    },
+    "kernel_stats": {
+      "mean_offdiag_train": 0.00992653698178392,
+      "mean_test_train": 0.0099033203125,
+      "mean_diag_train": 1.0
+    },
+    "shuffled_label_control": {
+      "accuracy_native": 0.75,
+      "auc": 0.7792000000000001
+    }
+  },
+  "noisy_diag_sim": {
+    "native_threshold": {
+      "accuracy": 0.96,
+      "sensitivity": 0.92,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          4,
+          46
+        ]
+      ],
+      "brier": 0.23872796159543117,
+      "ece": 5.3189166423384115e-05
+    },
+    "platt_recalibrated": {
+      "accuracy": 0.96,
+      "sensitivity": 0.92,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          4,
+          46
+        ]
+      ],
+      "brier": 0.024909804347566365,
+      "ece": 0.023832015260039398
+    },
+    "auc": 0.9992,
+    "platt_A": 114.41498510412207,
+    "platt_B": -0.15750413994013532,
+    "svm": {
+      "n_support": 200,
+      "frac_support_at_C_bound": 1.0,
+      "decision_std_test": 0.05014218443597454
+    },
+    "kernel_vs_ideal": {
+      "pearson_r_offdiag": 0.9424027385137846,
+      "slope": 0.02775703498761449,
+      "intercept": 0.003148390282607485,
+      "pearson_r_test_train": 0.9427595472294654
+    },
+    "kernel_stats": {
+      "mean_offdiag_train": 0.00992653698178392,
+      "mean_test_train": 0.0099033203125,
+      "mean_diag_train": 0.0270361328125
+    }
+  }
+}

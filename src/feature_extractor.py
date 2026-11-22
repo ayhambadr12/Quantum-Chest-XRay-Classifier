@@ -14,7 +14,7 @@ import torch.nn as nn
 import torchxrayvision as xrv
 
 from src.config import FEATURES_DIR, ensure_dirs
-from src.data_loader import load_all_data
+from src.data_loader import load_all_data, load_all_filenames
 
 
 def extract_features() -> None:
@@ -84,6 +84,22 @@ def extract_features() -> None:
     print(f"Labels shape: {y_labels.shape}")
     print(f"Unique patients: {len(set(groups))}")
 
+    filenames = np.array(load_all_filenames(), dtype=object)
+    assert len(filenames) == len(y_labels), "filename/label count mismatch"
+
+    # ---- sanity checks: catch degenerate features before anything else runs ----
+    sd = X_features.std(axis=0)
+    n_const = int((sd == 0).sum())
+    print(f"Pixel-scale check: feature range [{X_features.min():.4f}, {X_features.max():.4f}], "
+          f"mean {X_features.mean():.4f}")
+    print(f"Constant (dead) features: {n_const} of {X_features.shape[1]}  "
+          f"(before the normalization fix this was 879)")
+    print(f"Median per-feature std: {np.median(sd):.5f}")
+    if n_const > 0.5 * X_features.shape[1]:
+        print("WARNING: more than half of the features are constant - "
+              "check image normalization before trusting any results.")
+
+    np.save(FEATURES_DIR / "image_filenames.npy", filenames)
     np.save(FEATURES_DIR / "X_features.npy", X_features)
     np.save(FEATURES_DIR / "y_labels.npy", y_labels)
     np.save(FEATURES_DIR / "patient_groups.npy", groups_arr)

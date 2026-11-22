@@ -1,0 +1,5 @@
+,accuracy,accuracy,sensitivity,sensitivity,specificity,specificity,auc,auc,brier,brier,ece,ece
+,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std
+model,,,,,,,,,,,,
+RawLR_Platt,0.9565,0.0107,0.955,0.0276,0.958,0.0179,0.9901,0.004,0.0341,0.0069,0.0186,0.0052
+RawLR_uncalibrated,0.959,0.0119,0.954,0.0282,0.964,0.0119,0.9901,0.004,0.0342,0.0073,0.0195,0.0072

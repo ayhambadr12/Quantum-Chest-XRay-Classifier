@@ -1,0 +1,23 @@
+{
+  "timestamp_utc": "2026-11-15 16:59:17",
+  "seeds_finished": [
+    42,
+    101,
+    202,
+    303,
+    404
+  ],
+  "n_bootstrap": 1000,
+  "python": "3.12.8",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "versions": {
+    "numpy": "2.4.4",
+    "scipy": "1.17.1",
+    "scikit-learn": "1.8.0",
+    "pandas": "2.3.3",
+    "torch": "2.5.1+cu121",
+    "qiskit": "1.3.2",
+    "qiskit-aer": "0.17.2",
+    "torchxrayvision": "1.5.4"
+  }
+}
