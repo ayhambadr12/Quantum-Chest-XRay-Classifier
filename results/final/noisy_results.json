@@ -62,6 +62,61 @@
       "auc": 0.7323999999999999
     }
   },
+  "shots_only": {
+    "native_threshold": {
+      "accuracy": 0.95,
+      "sensitivity": 0.9,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          5,
+          45
+        ]
+      ],
+      "brier": 0.10979272252837538,
+      "ece": 0.2432040392837596
+    },
+    "platt_recalibrated": {
+      "accuracy": 0.95,
+      "sensitivity": 0.9,
+      "specificity": 1.0,
+      "confusion": [
+        [
+          50,
+          0
+        ],
+        [
+          5,
+          45
+        ]
+      ],
+      "brier": 0.03087124846922323,
+      "ece": 0.0534984212951426
+    },
+    "auc": 0.9992,
+    "platt_A": 5.751202435109028,
+    "platt_B": 0.43669420853412544,
+    "svm": {
+      "n_support": 136,
+      "frac_support_at_C_bound": 0.9705882352941176,
+      "decision_std_test": 0.8536823201344619
+    },
+    "kernel_vs_ideal": {
+      "pearson_r_offdiag": 0.9998676878617124,
+      "slope": 0.999844342153927,
+      "intercept": -1.218675706987045e-05,
+      "pearson_r_test_train": 0.9998637166824692
+    },
+    "kernel_stats": {
+      "mean_offdiag_train": 0.2441454342022613,
+      "mean_test_train": 0.24524638671875,
+      "mean_diag_train": 1.0
+    }
+  },
   "noisy_diag1": {
     "native_threshold": {
       "accuracy": 0.95,
