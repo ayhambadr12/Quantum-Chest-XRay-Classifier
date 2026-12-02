@@ -22,8 +22,8 @@ sys.path.insert(0, str(ROOT))
 from src.patient_split import get_patient_disjoint_3pool_split
 
 FEAT = ROOT / "features"
-OUT = ROOT / "results"
-OUT.mkdir(exist_ok=True)
+OUT = ROOT / "results" / "final"
+OUT.mkdir(parents=True, exist_ok=True)
 SEEDS = [42, 101, 202, 303, 404]
 C_GRID = [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1, 3e-1, 1.0, 3.0, 10.0]   # wide; check edges
 
