@@ -1,13 +1,13 @@
 """
-inference.py -- loads the deployment artifacts written by scripts/save_models.py and predicts.
+inference.py -- standalone predictor loading deployment artifacts written by scripts/save_models.py.
 
-    from inference import Predictor            # (add the deploy/ folder to sys.path)
+    from inference import Predictor            # (works standalone inside deploy/ or from repo root)
     p = Predictor("deploy/models")             # loads CheXNet lazily on first image
     p.predict_image("xray.jpeg")               # -> dict with quantum + rbf results
     p.predict_features(X)                      # raw 1024-D CheXNet features (n, 1024) -> list of dicts
 
-Image preprocessing is imported from src.data_loader (resize 224, grayscale, scale to [-1024, 1024]) so serving matches
-training exactly.
+Image preprocessing resizes to 224x224 grayscale and scales to [-1024, 1024] so serving matches
+TorchXRayVision training exactly without requiring src/ at runtime.
 """
 import json
 import sys
@@ -16,17 +16,71 @@ from pathlib import Path
 import joblib
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent.parent
+DEPLOY_DIR = Path(__file__).resolve().parent
+ROOT = DEPLOY_DIR.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 LABELS = {0: "NORMAL", 1: "PNEUMONIA"}
+XRV_MAXVAL = 1024.0
+IMAGE_SIZE = 224
+
+
+def _get_xrv_transforms():
+    from torchvision import transforms
+    return transforms.Compose([
+        transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
+        transforms.Grayscale(num_output_channels=1),
+        transforms.ToTensor(),
+        transforms.Lambda(lambda t: (2.0 * t - 1.0) * XRV_MAXVAL),
+    ])
+
+
+def _build_bottleneck_class():
+    import torch
+    import torch.nn as nn
+
+    class QuantumFeatureBottleneck(nn.Module):
+        def __init__(self, in_features: int = 1024, bottleneck_dim: int = 8):
+            super().__init__()
+            self.projection = nn.Sequential(
+                nn.Linear(in_features, 256),
+                nn.BatchNorm1d(256),
+                nn.LeakyReLU(0.1),
+                nn.Dropout(0.3),
+                nn.Linear(256, 64),
+                nn.BatchNorm1d(64),
+                nn.LeakyReLU(0.1),
+                nn.Dropout(0.2),
+                nn.Linear(64, bottleneck_dim),
+                nn.Sigmoid(),
+            )
+            self.classifier = nn.Linear(bottleneck_dim, 2)
+
+        def forward(self, x):
+            bottleneck_pi = self.projection(x) * torch.pi
+            logits = self.classifier(bottleneck_pi)
+            return bottleneck_pi, logits
+
+    return QuantumFeatureBottleneck
+
+
+def _transform_bottleneck(model, X, device=None):
+    import torch
+    if device is None:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model.eval()
+    with torch.no_grad():
+        x_t = torch.tensor(X, dtype=torch.float32).to(device)
+        bottleneck_pi, _ = model(x_t)
+    return bottleneck_pi.cpu().numpy()
 
 
 class Predictor:
     def __init__(self, model_dir=None, device=None, load_extractor=True):
-        self.dir = Path(model_dir) if model_dir else ROOT / "deploy" / "models"
-        self.info = json.load(open(self.dir / "model_info.json"))
+        self.dir = Path(model_dir) if model_dir else DEPLOY_DIR / "models"
+        with open(self.dir / "model_info.json", "r", encoding="utf-8") as f:
+            self.info = json.load(f)
         self.scaler = joblib.load(self.dir / "input_scaler.joblib")
         self.svm_q = joblib.load(self.dir / "quantum_svm.joblib")
         self.svm_r = joblib.load(self.dir / "rbf_svm.joblib")
@@ -38,21 +92,18 @@ class Predictor:
         from qiskit.circuit.library import zz_feature_map
         self.fmap = zz_feature_map(feature_dimension=8, reps=q["reps"], entanglement="linear")
         self._load_bottleneck(device)
-        self._extractor = None
         self._xrv = None
         if load_extractor:
             self._load_extractor()
 
-    # ---- bottleneck
     def _load_bottleneck(self, device):
-        from src.bottleneck import transform_bottleneck
-        self._transform = transform_bottleneck
+        self._transform = _transform_bottleneck
         self.device = None
         if self.info["bottleneck_format"] == "torch":
             import torch
-            from src.bottleneck import QuantumFeatureBottleneck
+            BottleneckCls = _build_bottleneck_class()
             self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            m = QuantumFeatureBottleneck(in_features=1024, bottleneck_dim=self.info["bottleneck_dim"])
+            m = BottleneckCls(in_features=1024, bottleneck_dim=self.info["bottleneck_dim"])
             m.load_state_dict(torch.load(self.dir / "bottleneck.pth", map_location=self.device, weights_only=True))
             self.bottleneck = m.to(self.device).eval()
         else:
@@ -64,14 +115,12 @@ class Predictor:
             return self._transform(self.bottleneck, Xs, device=self.device)
         return self._transform(self.bottleneck, Xs)
 
-    # ---- CheXNet feature extraction from an image
     def _load_extractor(self):
         import torch
         import torchxrayvision as xrv
-        from src.data_loader import get_xrv_transforms
         self._dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self._xrv = xrv.models.DenseNet(weights="densenet121-res224-all").to(self._dev).eval()
-        self._tf = get_xrv_transforms()
+        self._tf = _get_xrv_transforms()
 
     def extract_features(self, image):
         """image: path or PIL image -> (1, 1024) CheXNet feature vector."""
@@ -87,11 +136,10 @@ class Predictor:
             f = nn.functional.adaptive_avg_pool2d(f, (1, 1)).view(1, -1)
         return f.cpu().numpy()
 
-    # ---- prediction
     def _quantum_decision(self, Z):
         from qiskit.quantum_info import Statevector
         psi = np.array([Statevector(self.fmap.assign_parameters(self.alpha * z)).data for z in Z])
-        K = np.abs(psi @ self.psiB.conj().T) ** 2           # (n, n_train)
+        K = np.abs(psi @ self.psiB.conj().T) ** 2
         return self.svm_q.decision_function(K)
 
     def predict_features(self, X):

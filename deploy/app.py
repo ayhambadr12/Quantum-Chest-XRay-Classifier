@@ -22,12 +22,17 @@ from typing import Dict, Any
 from PIL import Image
 from flask import Flask, request, jsonify, render_template_string, send_file
 
-# Ensure project root is in sys.path
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+# Ensure project root / deploy directory is in sys.path
+DEPLOY_DIR = Path(__file__).resolve().parent
+ROOT = DEPLOY_DIR.parent
+for p in (str(DEPLOY_DIR), str(ROOT)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-from deploy.inference import Predictor
+try:
+    from deploy.inference import Predictor
+except ImportError:
+    from inference import Predictor
 
 # Configure logging
 logging.basicConfig(
@@ -56,8 +61,8 @@ def handle_options(path=""):
     return "", 204
 
 
-# Initialize Predictor
-MODELS_DIR = ROOT / "deploy" / "models"
+# Initialize Predictor lazily or on startup
+MODELS_DIR = DEPLOY_DIR / "models"
 logger.info("Initializing Predictor from %s...", MODELS_DIR)
 predictor = None
 try:
