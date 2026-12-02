@@ -35,3 +35,8 @@ deploy/models_quick/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Local paper drafts
+paper/
+scripts/build_paper_docx.py
+

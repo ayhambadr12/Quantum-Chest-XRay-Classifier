@@ -298,7 +298,7 @@ def tune_and_calibrate(spec, yB, folds):
 def run_seed(seed, X, y, g, fnames, args, grids, out, xhash):
     per_seed = out / "per_seed"
     cache = out / "cache"
-    if (per_seed / f"metrics_seed{seed}.csv").exists() and not args.force:
+    if (per_seed / f"metrics_seed{seed}.csv").exists() and (cache / f"bn_seed{seed}.npz").exists() and not args.force:
         print(f"seed {seed}: already done (use --force to redo)")
         return
     t0 = time.time()

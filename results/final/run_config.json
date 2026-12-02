@@ -86,7 +86,7 @@
     "maps": "['ZZ', 'Z', 'PauliZX']",
     "no_random_bn": "False",
     "n_boot": "1000",
-    "out": "E:\\Quantum project QCNN\\results\\final",
+    "out": "results/final",
     "force": "False",
     "aggregate_only": "False"
   }

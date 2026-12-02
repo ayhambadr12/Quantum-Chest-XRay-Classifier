@@ -79,9 +79,9 @@ except Exception as e:
 def get_sample(sample_type):
     """Provides curated sample chest X-rays for instant one-click UI evaluation."""
     samples = {
-        "normal": ROOT / "data/chest_xray/test/NORMAL/IM-0001-0001.jpeg",
-        "bacterial": ROOT / "data/chest_xray/test/PNEUMONIA/person100_bacteria_475.jpeg",
-        "viral": ROOT / "data/chest_xray/test/PNEUMONIA/person1_virus_6.jpeg",
+        "normal": DEPLOY_DIR / "samples/normal.jpeg",
+        "bacterial": DEPLOY_DIR / "samples/bacterial.jpeg",
+        "viral": DEPLOY_DIR / "samples/viral.jpeg",
     }
     path = samples.get(sample_type.lower())
     if path and path.exists():
