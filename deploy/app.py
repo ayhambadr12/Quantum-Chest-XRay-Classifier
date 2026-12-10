@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Hybrid Quantum-Classical Chest X-Ray Classifier - Professional Diagnostic Interface & Flask API.
+Hybrid Quantum-Classical Chest X-Ray Classifier - Research Prototype Interface & Flask API.
 Deployed on Google Cloud Run with Gunicorn.
 
 Inference Pipeline (Strict 3-Pool Leak-Free Architecture):
-Chest X-Ray -> CheXNet DenseNet-121 (1024-D)
+Chest X-Ray -> TorchXRayVision densenet121-res224-all (1024-D)
             -> Supervised Neural Bottleneck (1024 -> 256 -> 64 -> 8, [0, pi])
             -> Dual Calibrated Inference:
                1. Classical SVM (RBF Kernel, C=100, gamma=0.001 + Platt Calibration)
-               2. Quantum SVM (ZZFeatureMap reps=2, alpha=0.5, linear + Fidelity Kernel + Platt Calibration)
+               2. Quantum SVM (ZZFeatureMap reps=2, alpha=0.5, linear + Simulated Statevector Fidelity Kernel + Platt Calibration)
 """
 
 import os
@@ -96,13 +96,22 @@ def get_sample(sample_type):
 def health():
     """Health check endpoint for container liveness and monitoring probes."""
     ready = predictor is not None
+    info = predictor.info if ready else {}
+    q_info = info.get("quantum", {})
+    pools_info = info.get("pools", {})
     return jsonify({
         "status": "healthy" if ready else "degraded",
         "models_loaded": ready,
         "device": str(getattr(predictor, "device", "cpu")),
-        "subsample_vectors": len(predictor.psiB) if ready else 0,
-        "quantum_feature_map": "ZZFeatureMap (n=8, reps=2, linear)",
-        "feature_extractor": "CheXNet DenseNet-121 (NIH ChestX-ray14 pre-trained)",
+        "pool_b_train_vectors": q_info.get("n_train", pools_info.get("pool_b", 0)),
+        "pool_a_images": pools_info.get("pool_a_images", 0),
+        "pool_c_images": pools_info.get("pool_c", 0),
+        "quantum_feature_map": (
+            f"{q_info.get('map', 'ZZ')}FeatureMap "
+            f"(n={info.get('bottleneck_dim', 8)}, reps={q_info.get('reps', 2)}, "
+            f"{q_info.get('entanglement', 'linear')}, simulated)"
+        ),
+        "feature_extractor": "TorchXRayVision densenet121-res224-all",
     }), 200
 
 
@@ -277,7 +286,7 @@ LANDING_HTML = r"""
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quantum-Enhanced Chest Radiography Diagnostic Suite</title>
+  <title>Hybrid Quantum-Classical Chest X-Ray Research Prototype</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -990,14 +999,14 @@ LANDING_HTML = r"""
         </svg>
       </div>
       <div>
-        <div class="brand-title">Q-ChestXRay <span style="font-weight: 400; color: var(--text-muted);">Diagnostics</span></div>
-        <div class="brand-tag">Hybrid Quantum-Classical Architecture</div>
+        <div class="brand-title">Q-ChestXRay <span style="font-weight: 400; color: var(--text-muted);">Research</span></div>
+        <div class="brand-tag">Hybrid Quantum-Classical Prototype</div>
       </div>
     </a>
     <div class="nav-status">
       <div class="status-pill">
         <span class="status-pulse"></span>
-        <span>Engine Active • 8-Qubit Statevector Kernel</span>
+        <span>Engine Active • 8-Qubit Simulated Statevector Kernel</span>
       </div>
     </div>
   </header>
@@ -1006,7 +1015,7 @@ LANDING_HTML = r"""
   <nav class="tabs-bar">
     <button class="tab-btn active" onclick="switchTab('playground')">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25"/></svg>
-      <span>Clinical Playground</span>
+      <span>Model Playground</span>
     </button>
     <button class="tab-btn" onclick="switchTab('benchmark')">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
@@ -1014,7 +1023,7 @@ LANDING_HTML = r"""
     </button>
     <button class="tab-btn" onclick="switchTab('guidance')">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>
-      <span>Clinical Triage & OOD Guide</span>
+      <span>Model Behavior & OOD Guide</span>
     </button>
     <button class="tab-btn" onclick="switchTab('api')">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"/></svg>
@@ -1025,7 +1034,12 @@ LANDING_HTML = r"""
   <!-- Main Container -->
   <main class="main-content">
 
-    <!-- TAB 1: CLINICAL PLAYGROUND -->
+    <!-- Persistent Research Disclaimer -->
+    <div class="disclaimer-card" style="margin-top: 0; margin-bottom: 1.5rem; border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.08); color: #fcd34d;">
+      <strong>Research Prototype Notice:</strong> This is a research prototype, not a medical device. Models were trained on a balanced pediatric chest X-ray dataset; calibrated probabilities are valid for 50% prevalence only, and the quantum model is evaluated via classical statevector simulation.
+    </div>
+
+    <!-- TAB 1: MODEL PLAYGROUND -->
     <div id="tab-playground" class="tab-panel active">
       <div class="workspace-grid">
         
@@ -1078,11 +1092,11 @@ LANDING_HTML = r"""
           </button>
         </div>
 
-        <!-- Right: Diagnostic Output Stage -->
+        <!-- Right: Prediction Output Stage -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">Dual Model Diagnostic Output</h2>
-            <p class="card-subtitle">Classical RBF Support Vector Machine vs Qiskit 2.x Statevector Quantum Kernel.</p>
+            <h2 class="card-title">Dual Model Prediction Output</h2>
+            <p class="card-subtitle">Classical RBF Support Vector Machine vs. Simulated Qiskit Statevector Quantum Kernel.</p>
           </div>
 
           <!-- Empty State -->
@@ -1283,7 +1297,7 @@ LANDING_HTML = r"""
                 <td>0.0158</td>
               </tr>
               <tr>
-                <td><strong>Raw 1024-D CheXNet (Logistic Regression)</strong></td>
+                <td><strong>Raw 1,024-D TorchXRayVision (Logistic Regression)</strong></td>
                 <td>1024-D Classical</td>
                 <td>95.75% &plusmn; 1.05%</td>
                 <td>0.9898 &plusmn; 0.0044</td>
@@ -1292,7 +1306,7 @@ LANDING_HTML = r"""
                 <td>0.0182</td>
               </tr>
               <tr>
-                <td><strong>Raw 1024-D CheXNet (RBF SVM)</strong></td>
+                <td><strong>Raw 1,024-D TorchXRayVision (RBF SVM)</strong></td>
                 <td>1024-D Classical</td>
                 <td>94.25% &plusmn; 2.58%</td>
                 <td>0.9873 &plusmn; 0.0091</td>
@@ -1314,17 +1328,17 @@ LANDING_HTML = r"""
         </div>
 
         <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 1rem;">
-          <strong>Statistical Hypothesis Tests:</strong> Paired cluster bootstrap (\(N=2,000\)) for differences between Quantum ZZ and Classical RBF yielded an accuracy difference of \(-0.10\%\) [95% CI: \(-0.50\%, +0.31\%\), McNemar exact \(p = 0.81\)], demonstrating scientific parity under fair tuning conditions.
+          <strong>Statistical Hypothesis Tests:</strong> Patient-level cluster bootstrap (\(N=1,000\)) for differences between Quantum ZZ and Classical RBF yielded an accuracy difference of \(-0.10\%\) [95% CI: \(-0.50\%, +0.31\%\), McNemar exact \(p = 0.815\)], demonstrating statistical parity under equal tuning conditions.
         </p>
       </div>
     </div>
 
-    <!-- TAB 3: CLINICAL TRIAGE GUIDE -->
+    <!-- TAB 3: MODEL BEHAVIOR & OOD GUIDE -->
     <div id="tab-guidance" class="tab-panel">
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title">Clinical Triage & Out-of-Distribution Protocol</h2>
-          <p class="card-subtitle">How to interpret model agreement and divergence on real-world radiographs.</p>
+          <h2 class="card-title">Model Agreement &amp; Out-of-Distribution Guide</h2>
+          <p class="card-subtitle">How to interpret model agreement and divergence on held-out or external radiographs.</p>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 1.25rem;">
@@ -1333,7 +1347,7 @@ LANDING_HTML = r"""
             <div>
               <div class="agreement-title">Consensus State: Models Agree (\(P_{\text{quantum}} \approx P_{\text{classical}}\))</div>
               <div class="agreement-desc">
-                Both the non-linear Hilbert space kernel and the Euclidean RBF kernel reach identical diagnostic regions. Confidence scores reflect true calibrated probabilities. The diagnosis may be treated with high statistical trust.
+                Both the simulated Hilbert-space fidelity kernel and the Euclidean RBF kernel place the sample on the same side of the decision boundary. Calibrated probabilities assume 50% class prevalence matching the balanced Pool B training set.
               </div>
             </div>
           </div>
@@ -1343,13 +1357,13 @@ LANDING_HTML = r"""
             <div>
               <div class="agreement-title">Divergence State: Borderline Ambiguity or Domain Shift</div>
               <div class="agreement-desc">
-                When one model predicts Pneumonia and the other Normal, or when one confidence score is near ~50% (uncertainty &gt; 70%), the sample sits on the decision manifold. Common causes include:
+                When one model predicts Pneumonia and the other Normal, or when confidence is near ~50% (uncertainty &gt; 70%), the sample sits near the decision boundary. Common causes include:
                 <ul style="margin: 0.5rem 0 0 1.25rem; font-size: 0.82rem;">
-                  <li><strong>Adult vs. Pediatric Anatomy:</strong> Adult scans downloaded from public web sources feature prominent cardiac outlines and vascular markings that infant-trained networks may score as borderline.</li>
-                  <li><strong>Subtle Viral vs Normal:</strong> Early interstitial markings lacking dense lobar consolidation.</li>
-                  <li><strong>Windowing & Text Artifacts:</strong> Burned-in radiologist annotations or inverted contrast palettes.</li>
+                  <li><strong>Adult vs. Pediatric Anatomy:</strong> Adult scans from external web sources differ in lung proportions and mediastinal markings from the pediatric training cohort.</li>
+                  <li><strong>Subtle Viral vs. Normal:</strong> Early interstitial markings lacking dense lobar consolidation.</li>
+                  <li><strong>Windowing &amp; Text Artifacts:</strong> Burned-in annotations or inverted contrast palettes.</li>
                 </ul>
-                <strong>Action:</strong> Divergent samples must be routed to secondary clinical review.
+                <strong>Interpretation:</strong> Divergent outputs indicate boundary ambiguity or out-of-distribution inputs under this research prototype.
               </div>
             </div>
           </div>
@@ -1395,8 +1409,8 @@ LANDING_HTML = r"""
 
   <!-- Footer -->
   <footer class="footer">
-    CheXNet DenseNet-121 + Supervised Bottleneck + Qiskit 2.x Statevector Quantum Kernel SVM<br>
-    Evaluated under strict patient-disjoint validation protocols. Research prototype for scientific investigation.
+    TorchXRayVision DenseNet-121 (densenet121-res224-all) + Supervised Bottleneck + Qiskit 1.3.2 Statevector Simulation<br>
+    Research prototype — not a medical device. Calibrated for 50% prevalence only; quantum model is simulated.
   </footer>
 
   <script>
@@ -1497,7 +1511,7 @@ LANDING_HTML = r"""
         // Show results
         document.getElementById('emptyResults').style.display = 'none';
         document.getElementById('populatedResults').style.display = 'block';
-        document.getElementById('timeBadge').innerText = `Latency: ${data.processing_time_ms} ms (CUDA GPU)`;
+        document.getElementById('timeBadge').innerText = `Latency: ${data.processing_time_ms} ms`;
 
         // Agreement Card
         const agreeBox = document.getElementById('agreementBox');
@@ -1508,13 +1522,13 @@ LANDING_HTML = r"""
         if (data.agreement) {
           agreeBox.className = 'agreement-card agree';
           agreeIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>';
-          agreeTitle.innerText = `High Clinical Consensus: Both Models Confirm ${data.classical.prediction}`;
-          agreeDesc.innerText = `Independent confirmation from Classical RBF SVM (${(data.classical.confidence * 100).toFixed(1)}%) and Quantum ZZKernel (${(data.quantum.confidence * 100).toFixed(1)}%). Zero decision conflict.`;
+          agreeTitle.innerText = `Model Consensus: Both Models Predict ${data.classical.prediction}`;
+          agreeDesc.innerText = `Classical RBF SVM (${(data.classical.confidence * 100).toFixed(1)}%) and Simulated Quantum ZZKernel (${(data.quantum.confidence * 100).toFixed(1)}%) agree on the predicted class.`;
         } else {
           agreeBox.className = 'agreement-card diverge';
           agreeIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>';
-          agreeTitle.innerText = `Decision Divergence Detected (${data.classical.prediction} vs. ${data.quantum.prediction})`;
-          agreeDesc.innerText = `Models diverge across kernel geometries. Classical suggests ${data.classical.prediction} (${(data.classical.confidence * 100).toFixed(1)}%), while Quantum suggests ${data.quantum.prediction} (${(data.quantum.confidence * 100).toFixed(1)}%). Recommended: Secondary Radiologist Review / Out-of-Distribution Screening.`;
+          agreeTitle.innerText = `Prediction Divergence (${data.classical.prediction} vs. ${data.quantum.prediction})`;
+          agreeDesc.innerText = `Models diverge across kernel geometries: Classical suggests ${data.classical.prediction} (${(data.classical.confidence * 100).toFixed(1)}%), while Simulated Quantum suggests ${data.quantum.prediction} (${(data.quantum.confidence * 100).toFixed(1)}%). Indicates borderline or out-of-distribution input.`;
         }
 
         // Classical Arm
@@ -1553,7 +1567,9 @@ LANDING_HTML = r"""
         document.getElementById('uncertaintyText').innerText = `${uncertPct}% • ${uncertLabel}`;
 
         // Disclaimer
-        document.getElementById('disclaimerBox').innerText = 'Notice: ' + data.disclaimer;
+        document.getElementById('disclaimerBox').innerText =
+          'Research prototype — not a medical device. Calibrated for 50% prevalence only; quantum model is simulated. ' +
+          (data.disclaimer || '');
 
       } catch (err) {
         alert('Request failed: ' + err.message);
