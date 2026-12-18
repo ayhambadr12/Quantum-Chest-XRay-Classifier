@@ -165,6 +165,9 @@ def main():
     ap.add_argument("--chunk", type=int, default=250)
     ap.add_argument("--out", default=str(ROOT / "results" / "final"))
     ap.add_argument("--skip-shots-only", action="store_true")
+    ap.add_argument("--perm-only", action="store_true",
+                    help="no circuits: permutation null (shuffled training labels) for the IDEAL kernel, takes seconds")
+    ap.add_argument("--n-perm", type=int, default=500)
     ap.add_argument("--noise-scale", type=float, default=1.0,
                     help="multiply the 1%%/2%% depolarizing rates (e.g. 3 or 10) for a noise sweep")
     args = ap.parse_args()
@@ -198,6 +201,24 @@ def main():
                                shots=args.shots, noise="depolarizing 1% 1q / 2% 2q, circuits transpiled to {u3,cx}"))
 
     KBB, KCB = exact_kernels(fmap, XB, XC)
+    if args.perm_only:
+        real = SVC(kernel="precomputed", C=C).fit(KBB, yBs).predict(KCB)
+        real_acc = float((real == yCs).mean())
+        rng = np.random.RandomState(0)
+        null = np.array([(SVC(kernel="precomputed", C=C).fit(KBB, rng.permutation(yBs)).predict(KCB) == yCs).mean()
+                         for _ in range(args.n_perm)])
+        res = dict(real_accuracy=real_acc, n_perm=args.n_perm, null_mean=float(null.mean()), null_sd=float(null.std()),
+                   null_p05=float(np.percentile(null, 5)), null_p95=float(np.percentile(null, 95)),
+                   p_value_ge_real=float((np.sum(null >= real_acc) + 1) / (args.n_perm + 1)),
+                   share_ge_0p73=float((null >= 0.73).mean()), share_le_0p27=float((null <= 0.27).mean()))
+        json.dump(res, open(out / "permutation_null_ideal.json", "w"), indent=2)
+        print(f"Ideal kernel, real labels: accuracy {real_acc:.3f}")
+        print(f"Shuffled-label null over {args.n_perm} permutations: mean {res['null_mean']:.3f}, SD {res['null_sd']:.3f}, "
+              f"5-95% [{res['null_p05']:.2f}, {res['null_p95']:.2f}]")
+        print(f"Share of permutations with accuracy >= 0.73: {res['share_ge_0p73']:.1%}; <= 0.27: {res['share_le_0p27']:.1%}")
+        print(f"Permutation p-value for the real accuracy: {res['p_value_ge_real']:.4f}")
+        print(f"Saved {out / 'permutation_null_ideal.json'}")
+        return
     ideal_K = (KBB, KCB)
     results["ideal"] = evaluate_variant(KBB, KCB, yBs, gBs, yCs, C, args.seed)
 
@@ -214,7 +235,8 @@ def main():
     results["noisy_diag_sim"] = evaluate_variant(KBBn, KCBn, yBs, gBs, yCs, C, args.seed, ideal=ideal_K)
 
     fname = "noisy_results.json" if args.noise_scale == 1.0 else f"noisy_results_x{args.noise_scale:g}.json"
-    # negative control: same kernels, SHUFFLED training labels -> accuracy must collapse to ~50%
+    # single-shuffle sanity check (WEAK: a kernel-vote classifier can amplify one chance label alignment;
+    # use --perm-only for the proper permutation null)
     perm = np.random.RandomState(0).permutation(len(yBs))
     for k, (KB_, KC_) in {"ideal": ideal_K, "noisy_diag1": (d1, KCBn)}.items():
         ctl = evaluate_variant(KB_, KC_, yBs[perm], gBs, yCs, C, args.seed)
@@ -238,7 +260,7 @@ def main():
         if k in results and "kernel_vs_ideal" in results[k]:
             v = results[k]["kernel_vs_ideal"]
             print(f"  {k:<14} Pearson r {v['pearson_r_offdiag']:.4f} | slope {v['slope']:.3f} | intercept {v['intercept']:.3f}")
-    print("Negative control (training labels shuffled; should be near 50% accuracy / 0.5 AUC):")
+    print("Single-shuffle check (weak; one random label draw can land far from 50% -- see --perm-only for the real null):")
     for k in ["ideal", "noisy_diag1"]:
         c_ = results[k]["shuffled_label_control"]
         print(f"  {k:<14} accuracy {c_['accuracy_native']:.3f} | AUC {c_['auc']:.3f}")
